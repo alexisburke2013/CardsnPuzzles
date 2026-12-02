@@ -248,6 +248,7 @@ clean module contract; above-average accessibility intent (aria labels, focus re
 - [ ] Nonogram / Picross — natural sibling to Sudoku; strong daily-puzzle candidate.
 - [x] Memory / Concentration — card-flip matching.
 - [x] Spider Solitaire + FreeCell — reuse the Solitaire engine and card rendering.
+- [x] Chess — full legal chess (castling, en passant, promotion, checkmate/stalemate/draws) with Easy/Medium/Hard computer opponents and two-player hotseat. Not on the original roadmap list; added after the shelf was complete.
 
 ---
 

@@ -16,6 +16,7 @@ Playfield is a browser-first home for short card and puzzle games. The shared hu
 - Battleships: place a fleet, then take turns firing at the enemy grid; play against the computer (Easy/Medium/Hard) or pass-and-play two-player hotseat.
 - Spider Solitaire: two decks, ten columns, one- or two-suit deals; build down in rank, move same-suit runs, and clear eight King-to-Ace runs.
 - FreeCell: eight columns, four free cells, and four foundations; build down in alternating colours and send every suit home from Ace to King.
+- Chess: full legal chess — castling, en passant, promotion, check, checkmate, stalemate and draws — against the computer (Easy/Medium/Hard) or pass-and-play two-player hotseat; tap a piece to see its legal moves.
 
 New profiles start with 15 credits. Completing a game awards 25 credits and 50 XP; a hint in any game costs 5 credits from the same wallet. Credits earned per day are capped so the wallet cannot be farmed without limit, while XP stays uncapped so levels keep moving. Levels unlock player titles and four equippable Solitaire card backs.
 
