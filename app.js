@@ -48,7 +48,8 @@ const gameSchema = {
   minesweeper: { version: 1, validate: state => Array.isArray(state.cells) && state.cells.every(cell => typeof cell === 'object'), restore: state => ({ ...state, press: null, suppressClick: false, hint: null }) },
   battleship: { version: 1, validate: state => state.boards?.p1 && state.boards?.p2 && Array.isArray(state.boards.p1.ships), restore: state => ({ ...state, handoff: false, lastShot: null, hint: null }) },
   spider: { version: 1, validate: state => state.tableau?.length === 10 && state.stock?.length % 10 === 0, restore: state => ({ ...state, selected: null, drag: null, hint: null }) },
-  freecell: { version: 1, validate: state => state.tableau?.length === 8 && state.freeCells?.length === 4 && state.foundations?.length === 4, restore: state => ({ ...state, selected: null, drag: null, hint: null }) }
+  freecell: { version: 1, validate: state => state.tableau?.length === 8 && state.freeCells?.length === 4 && state.foundations?.length === 4, restore: state => ({ ...state, selected: null, drag: null, hint: null }) },
+  chess: { version: 1, validate: state => Array.isArray(state.board) && state.board.length === 64 && (state.turn === 'w' || state.turn === 'b'), restore: state => ({ ...state, selected: null, legalMoves: [], hint: null, promotion: null }) }
 };
 
 let data = loadData();
@@ -568,6 +569,26 @@ document.addEventListener('change', event => {
     renderActiveGame();
     resetGameHistory();
     showToast(`${bsDifficulty.value[0].toUpperCase()}${bsDifficulty.value.slice(1)} opponent ready.`);
+    return;
+  }
+  const chessMode = event.target.closest('[data-chess-mode]');
+  if (chessMode && activeGame?.id === 'chess') {
+    const hasProgress = activeGame.state.moves > 0;
+    if (hasProgress && !confirm('Changing the mode starts a new game of chess. Continue?')) { renderActiveGame(); return; }
+    activeGame.state = newGameState('chess', { mode: chessMode.value, difficulty: activeGame.state.difficulty });
+    renderActiveGame();
+    resetGameHistory();
+    showToast(`${chessMode.value === 'hotseat' ? 'Two players' : 'Computer'} chess ready.`);
+    return;
+  }
+  const chessDifficulty = event.target.closest('[data-chess-difficulty]');
+  if (chessDifficulty && activeGame?.id === 'chess') {
+    const hasProgress = activeGame.state.moves > 0 && !activeGame.state.finished;
+    if (hasProgress && !confirm('Changing the opponent starts a new game of chess. Continue?')) { renderActiveGame(); return; }
+    activeGame.state = newGameState('chess', { mode: activeGame.state.mode, difficulty: chessDifficulty.value });
+    renderActiveGame();
+    resetGameHistory();
+    showToast(`${chessDifficulty.value[0].toUpperCase()}${chessDifficulty.value.slice(1)} opponent ready.`);
   }
 });
 
@@ -600,6 +621,7 @@ document.querySelector('#newGameButton').addEventListener('click', () => {
     : id === 'minesweeper' ? { difficulty: activeGame.state.difficulty }
     : id === 'battleship' ? { mode: activeGame.state.mode, difficulty: activeGame.state.difficulty }
     : id === 'spider' ? { difficulty: activeGame.state.difficulty }
+    : id === 'chess' ? { mode: activeGame.state.mode, difficulty: activeGame.state.difficulty }
     : {};
   if (id && confirm('Start a fresh game? Your current board will be replaced.')) openGame(id, true, options);
 });

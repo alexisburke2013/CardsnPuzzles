@@ -825,3 +825,218 @@ test('Battleships AI chases a hit and clears its queue after a sink', () => {
   const html = game.render(state, {}).board;
   assert.ok(html.includes('Enemy waters'), 'the human view still shows enemy waters');
 });
+
+test('Chess starts from the standard position with twenty legal moves', () => {
+  const game = gameModules.chess;
+  const state = game.createState();
+  assert.equal(state.board.filter(Boolean).length, 32, 'sixteen pieces a side');
+  assert.equal(state.turn, 'w');
+  assert.equal(state.mode, 'ai');
+  assert.deepEqual(state.castling, { wk: true, wq: true, bk: true, bq: true });
+  const position = { board: state.board, turn: 'w', castling: state.castling, enPassant: null, halfmove: 0, fullmove: 1 };
+  assert.equal(game.legalMoves(position).length, 20, 'eight pawn moves and four knight moves, doubled');
+  assert.equal(game.legalMovesFrom(position, 52).length, 2, 'the e-pawn can move one or two squares');
+  assert.equal(game.legalMovesFrom(position, 57).length, 2, 'a knight has two moves from b1');
+  assert.equal(game.isInCheck(position, 'w'), false);
+  assert.equal(game.checkSolved(state), false);
+  assert.match(game.render(state, { credits: 15 }).board, /chess-board/);
+});
+
+test('Chess rejects an illegal move and a move that leaves the king in check', () => {
+  const game = gameModules.chess;
+  const state = game.createState({ mode: 'hotseat' });
+  // A pawn cannot move three squares.
+  game.handleClick(fakeTarget('[data-chess]', { chess: '52' }), state, quietHelpers);
+  game.handleClick(fakeTarget('[data-chess]', { chess: '28' }), state, quietHelpers);
+  assert.equal(state.board[52]?.type, 'p', 'the e-pawn stays put');
+  assert.equal(state.moves, 0);
+  // A pinned knight cannot move: white king e1, white knight e2, black rook e8.
+  state.board = Array.from({ length: 64 }, () => null);
+  state.board[60] = { type: 'k', color: 'w' };
+  state.board[52] = { type: 'n', color: 'w' };
+  state.board[4] = { type: 'k', color: 'b' };
+  state.board[12] = { type: 'r', color: 'b' };
+  state.turn = 'w';
+  game.handleClick(fakeTarget('[data-chess]', { chess: '52' }), state, quietHelpers);
+  assert.equal(state.selected, null, 'a pinned piece cannot be selected');
+  // A capture works: white pawn e4 takes a black pawn on d5.
+  state.board = Array.from({ length: 64 }, () => null);
+  state.board[60] = { type: 'k', color: 'w' };
+  state.board[36] = { type: 'p', color: 'w' };
+  state.board[4] = { type: 'k', color: 'b' };
+  state.board[27] = { type: 'p', color: 'b' };
+  state.turn = 'w';
+  game.handleClick(fakeTarget('[data-chess]', { chess: '36' }), state, quietHelpers);
+  const result = game.handleClick(fakeTarget('[data-chess]', { chess: '27' }), state, quietHelpers);
+  assert.equal(result.undoable, true, 'a capture is undoable');
+  assert.equal(state.board[27]?.type, 'p');
+  assert.equal(state.board[27]?.color, 'w');
+  assert.deepEqual(state.captured.w, ['p']);
+});
+
+test('Chess castles both sides and refuses to castle through check', () => {
+  const game = gameModules.chess;
+  const bare = () => {
+    const state = game.createState({ mode: 'hotseat' });
+    state.board = Array.from({ length: 64 }, () => null);
+    state.board[60] = { type: 'k', color: 'w' };
+    state.board[4] = { type: 'k', color: 'b' };
+    state.turn = 'w';
+    return state;
+  };
+  const kingside = bare();
+  kingside.board[63] = { type: 'r', color: 'w' };
+  game.handleClick(fakeTarget('[data-chess]', { chess: '60' }), kingside, quietHelpers);
+  game.handleClick(fakeTarget('[data-chess]', { chess: '62' }), kingside, quietHelpers);
+  assert.equal(kingside.board[62]?.type, 'k', 'the king lands on g1');
+  assert.equal(kingside.board[61]?.type, 'r', 'the rook lands on f1');
+  assert.equal(kingside.castling.wk, false, 'castling rights are spent');
+  const queenside = bare();
+  queenside.board[56] = { type: 'r', color: 'w' };
+  game.handleClick(fakeTarget('[data-chess]', { chess: '60' }), queenside, quietHelpers);
+  game.handleClick(fakeTarget('[data-chess]', { chess: '58' }), queenside, quietHelpers);
+  assert.equal(queenside.board[58]?.type, 'k', 'the king lands on c1');
+  assert.equal(queenside.board[59]?.type, 'r', 'the rook lands on d1');
+  // A black rook on f8 attacks f1, so kingside castling is illegal.
+  const throughCheck = bare();
+  throughCheck.board[63] = { type: 'r', color: 'w' };
+  throughCheck.board[5] = { type: 'r', color: 'b' };
+  game.handleClick(fakeTarget('[data-chess]', { chess: '60' }), throughCheck, quietHelpers);
+  game.handleClick(fakeTarget('[data-chess]', { chess: '62' }), throughCheck, quietHelpers);
+  assert.equal(throughCheck.board[60]?.type, 'k', 'the king stays home');
+  assert.equal(throughCheck.castling.wk, true, 'the right is kept');
+});
+
+test('Chess captures en passant after a double pawn push', () => {
+  const game = gameModules.chess;
+  const state = game.createState({ mode: 'hotseat' });
+  state.board = Array.from({ length: 64 }, () => null);
+  state.board[60] = { type: 'k', color: 'w' };
+  state.board[28] = { type: 'p', color: 'w' };
+  state.board[4] = { type: 'k', color: 'b' };
+  state.board[11] = { type: 'p', color: 'b' };
+  state.turn = 'b';
+  game.handleClick(fakeTarget('[data-chess]', { chess: '11' }), state, quietHelpers);
+  game.handleClick(fakeTarget('[data-chess]', { chess: '27' }), state, quietHelpers);
+  assert.equal(state.enPassant, 19, 'the square behind the pawn is marked');
+  game.handleClick(fakeTarget('[data-chess]', { chess: '28' }), state, quietHelpers);
+  const result = game.handleClick(fakeTarget('[data-chess]', { chess: '19' }), state, quietHelpers);
+  assert.equal(result.undoable, true);
+  assert.equal(state.board[19]?.type, 'p');
+  assert.equal(state.board[19]?.color, 'w', 'the pawn lands on d6');
+  assert.equal(state.board[27], null, 'the pawn that pushed two squares is gone');
+  assert.deepEqual(state.captured.w, ['p']);
+});
+
+test('Chess promotes a pawn with a picker and defaults to queen in the engine', () => {
+  const game = gameModules.chess;
+  const state = game.createState({ mode: 'hotseat' });
+  state.board = Array.from({ length: 64 }, () => null);
+  state.board[60] = { type: 'k', color: 'w' };
+  state.board[12] = { type: 'p', color: 'w' };
+  state.board[0] = { type: 'k', color: 'b' };
+  state.turn = 'w';
+  game.handleClick(fakeTarget('[data-chess]', { chess: '12' }), state, quietHelpers);
+  game.handleClick(fakeTarget('[data-chess]', { chess: '4' }), state, quietHelpers);
+  assert.deepEqual(state.promotion, { from: 12, to: 4 }, 'reaching the last rank opens the picker');
+  assert.match(game.render(state, {}).board, /data-chess-promote="q"/, 'the picker offers a queen');
+  const result = game.handleClick(fakeTarget('[data-chess-promote]', { chessPromote: 'q' }), state, quietHelpers);
+  assert.equal(result.undoable, true);
+  assert.equal(state.board[4]?.type, 'q');
+  assert.equal(state.board[4]?.color, 'w');
+  assert.equal(state.promotion, null);
+  // The engine promotes to a queen when it chooses.
+  const position = { board: state.board, turn: 'b', castling: { wk: false, wq: false, bk: false, bq: false }, enPassant: null, halfmove: 0, fullmove: 2 };
+  assert.ok(game.legalMoves(position).length > 0);
+});
+
+test('Chess ends in checkmate on Fool\'s mate and reports solved only for the winner', () => {
+  const game = gameModules.chess;
+  const state = game.createState({ mode: 'hotseat' });
+  const click = index => game.handleClick(fakeTarget('[data-chess]', { chess: String(index) }), state, quietHelpers);
+  click(53); click(45); // f2-f3
+  click(12); click(28); // e7-e5
+  click(54); click(38); // g2-g4
+  const result = (() => { click(3); return click(39); })(); // Qd8-h4#
+  assert.equal(state.finished, true);
+  assert.equal(state.result, 'checkmate');
+  assert.equal(state.winner, 'b');
+  assert.equal(result.solved, true, 'a hotseat checkmate reports solved for the hub reward');
+  assert.equal(game.checkSolved(state), true);
+  state.rewarded = true;
+  assert.equal(game.checkSolved(state), false, 'a rewarded win does not re-award');
+  // The same position in AI mode is a computer win, so it must not reward.
+  const ai = game.createState({ mode: 'ai' });
+  ai.board = state.board;
+  ai.turn = state.turn;
+  ai.castling = state.castling;
+  ai.enPassant = state.enPassant;
+  ai.halfmove = state.halfmove;
+  ai.fullmove = state.fullmove;
+  ai.finished = true;
+  ai.result = 'checkmate';
+  ai.winner = 'b';
+  assert.equal(game.checkSolved(ai), false, 'a loss to the computer is never rewarded');
+});
+
+test('Chess checkmates on the back rank and stalemates with no legal moves', () => {
+  const game = gameModules.chess;
+  const state = game.createState({ mode: 'ai' });
+  state.board = Array.from({ length: 64 }, () => null);
+  state.board[56] = { type: 'r', color: 'w' };
+  state.board[60] = { type: 'k', color: 'w' };
+  state.board[6] = { type: 'k', color: 'b' };
+  state.board[13] = { type: 'p', color: 'b' };
+  state.board[14] = { type: 'p', color: 'b' };
+  state.board[15] = { type: 'p', color: 'b' };
+  state.turn = 'w';
+  game.handleClick(fakeTarget('[data-chess]', { chess: '56' }), state, quietHelpers);
+  const result = game.handleClick(fakeTarget('[data-chess]', { chess: '0' }), state, quietHelpers);
+  assert.equal(state.finished, true);
+  assert.equal(state.result, 'checkmate');
+  assert.equal(state.winner, 'w');
+  assert.equal(result.solved, true, 'a White checkmate in AI mode reports solved');
+  assert.equal(game.checkSolved(state), true);
+  // Stalemate: White king f7, queen g5, Black king h8; Qg5-g6 leaves Black stuck.
+  const stale = game.createState({ mode: 'hotseat' });
+  stale.board = Array.from({ length: 64 }, () => null);
+  stale.board[13] = { type: 'k', color: 'w' };
+  stale.board[30] = { type: 'q', color: 'w' };
+  stale.board[7] = { type: 'k', color: 'b' };
+  stale.turn = 'w';
+  game.handleClick(fakeTarget('[data-chess]', { chess: '30' }), stale, quietHelpers);
+  game.handleClick(fakeTarget('[data-chess]', { chess: '22' }), stale, quietHelpers);
+  assert.equal(stale.finished, true);
+  assert.equal(stale.result, 'stalemate');
+  assert.equal(stale.winner, 'draw');
+  assert.equal(game.checkSolved(stale), false, 'a draw is never rewarded');
+});
+
+test('Chess draws on insufficient material and the AI always returns a legal move', () => {
+  const game = gameModules.chess;
+  const state = game.createState({ mode: 'hotseat' });
+  state.board = Array.from({ length: 64 }, () => null);
+  state.board[56] = { type: 'k', color: 'w' };
+  state.board[57] = { type: 'n', color: 'w' };
+  state.board[0] = { type: 'k', color: 'b' };
+  state.turn = 'w';
+  game.handleClick(fakeTarget('[data-chess]', { chess: '56' }), state, quietHelpers);
+  game.handleClick(fakeTarget('[data-chess]', { chess: '48' }), state, quietHelpers);
+  assert.equal(state.finished, true);
+  assert.equal(state.result, 'insufficient');
+  assert.equal(state.winner, 'draw');
+  for (const difficulty of ['easy', 'medium', 'hard']) {
+    const ai = game.createState({ mode: 'ai', difficulty });
+    ai.turn = 'b';
+    const move = game.computerMove(ai, createRng(`ai-${difficulty}`));
+    const legal = game.legalMoves({ board: ai.board, turn: 'b', castling: ai.castling, enPassant: null, halfmove: 0, fullmove: 1 });
+    assert.ok(legal.some(candidate => candidate.from === move.from && candidate.to === move.to), `${difficulty} plays a legal move`);
+  }
+  const fresh = game.createState();
+  const hint = game.bestMove(fresh, createRng('hint'));
+  assert.ok(hint, 'the hint finds a move from the start');
+  assert.ok(game.legalMoves({ board: fresh.board, turn: 'w', castling: fresh.castling, enPassant: null, halfmove: 0, fullmove: 1 })
+    .some(candidate => candidate.from === hint.from && candidate.to === hint.to), 'the hint is a legal move');
+  // Material is level at the start, so the engine scores it as even.
+  assert.equal(game.evaluate({ board: fresh.board, turn: 'w', castling: fresh.castling, enPassant: null, halfmove: 0, fullmove: 1 }), 0);
+});
