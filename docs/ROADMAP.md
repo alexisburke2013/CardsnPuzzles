@@ -247,7 +247,7 @@ clean module contract; above-average accessibility intent (aria labels, focus re
 - [x] 2048 — fits the tile aesthetic; easy to build.
 - [ ] Nonogram / Picross — natural sibling to Sudoku; strong daily-puzzle candidate.
 - [x] Memory / Concentration — card-flip matching.
-- [ ] Spider Solitaire + FreeCell — reuse the Solitaire engine and card rendering.
+- [x] Spider Solitaire + FreeCell — reuse the Solitaire engine and card rendering.
 
 ---
 

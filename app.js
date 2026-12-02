@@ -46,7 +46,9 @@ const gameSchema = {
   memory: { version: 1, validate: state => Array.isArray(state.deck) && state.deck.length % 2 === 0, restore: state => ({ ...state, flipped: [], lock: false, hint: null }) },
   tictactoe: { version: 1, validate: state => Array.isArray(state.board) && state.board.length === 9, restore: state => ({ ...state, hint: null }) },
   minesweeper: { version: 1, validate: state => Array.isArray(state.cells) && state.cells.every(cell => typeof cell === 'object'), restore: state => ({ ...state, press: null, suppressClick: false, hint: null }) },
-  battleship: { version: 1, validate: state => state.boards?.p1 && state.boards?.p2 && Array.isArray(state.boards.p1.ships), restore: state => ({ ...state, handoff: false, lastShot: null, hint: null }) }
+  battleship: { version: 1, validate: state => state.boards?.p1 && state.boards?.p2 && Array.isArray(state.boards.p1.ships), restore: state => ({ ...state, handoff: false, lastShot: null, hint: null }) },
+  spider: { version: 1, validate: state => state.tableau?.length === 10 && state.stock?.length % 10 === 0, restore: state => ({ ...state, selected: null, drag: null, hint: null }) },
+  freecell: { version: 1, validate: state => state.tableau?.length === 8 && state.freeCells?.length === 4 && state.foundations?.length === 4, restore: state => ({ ...state, selected: null, drag: null, hint: null }) }
 };
 
 let data = loadData();
@@ -548,6 +550,16 @@ document.addEventListener('change', event => {
     showToast(`${bsMode.value === 'hotseat' ? 'Two players' : 'Computer'} battle ready.`);
     return;
   }
+  const spiderDifficulty = event.target.closest('[data-spider-difficulty]');
+  if (spiderDifficulty && activeGame?.id === 'spider') {
+    const hasProgress = activeGame.state.moves > 0 && !activeGame.state.finished;
+    if (hasProgress && !confirm('Changing the number of suits starts a new Spider deal. Continue?')) { renderActiveGame(); return; }
+    activeGame.state = newGameState('spider', { difficulty: spiderDifficulty.value });
+    renderActiveGame();
+    resetGameHistory();
+    showToast(`${spiderDifficulty.value === '2-suit' ? 'Two suits' : 'One suit'} Spider ready.`);
+    return;
+  }
   const bsDifficulty = event.target.closest('[data-bs-difficulty]');
   if (bsDifficulty && activeGame?.id === 'battleship') {
     const hasProgress = activeGame.state.moves > 0;
@@ -587,6 +599,7 @@ document.querySelector('#newGameButton').addEventListener('click', () => {
     : id === 'tictactoe' ? { difficulty: activeGame.state.difficulty }
     : id === 'minesweeper' ? { difficulty: activeGame.state.difficulty }
     : id === 'battleship' ? { mode: activeGame.state.mode, difficulty: activeGame.state.difficulty }
+    : id === 'spider' ? { difficulty: activeGame.state.difficulty }
     : {};
   if (id && confirm('Start a fresh game? Your current board will be replaced.')) openGame(id, true, options);
 });

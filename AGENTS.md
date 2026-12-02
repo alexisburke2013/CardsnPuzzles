@@ -21,6 +21,9 @@ Playfield is a browser-first PWA hub for short card and puzzle games. It is a st
 - `achievements.js`: pure badge rules. Each achievement is a `check(context)` predicate over the profile, stats, streak, level, and last win; `evaluate()` returns the ids newly unlocked. The hub records them on `profile.achievements` and the profile dialog lists them.
 - `fonts/`: self-hosted DM Sans, DM Mono, and Playfair Display WOFF2 subsets (`fonts.css` plus `LICENSE.txt`).
 - `games/hints.js`: shared hint price and disabled-state button markup.
+- `games/cards.js`: shared card helpers — deck building, colour and label helpers, and the shared `.playing-card` rendering used by the card games.
+- `games/spider.js`: two-deck Spider Solitaire. Ten columns, one- or two-suit deals, same-suit run moves, King-to-Ace run removal, and stock deals that are blocked while a column is empty.
+- `games/freecell.js`: standard FreeCell. Eight columns, four free cells, four foundations, alternating-colour builds, and the free-cell/empty-column limit on moving a run.
 - `games/index.js`: registry for playable modules and metadata for coming-soon games.
 - `games/solitaire.js`: deal, move validation, click/tap, double-tap, pointer drag/drop, auto-complete, and dead-end detection.
 - `games/sudoku.js`: seeded puzzle state, editable-cell rendering, number entry, pencil notes, same-number highlight, mistakes, and keyboard navigation.
@@ -132,6 +135,7 @@ node --test tests/games.test.js
 - Tic Tac Toe's Impossible opponent is perfect minimax, so it can only ever be drawn, not beaten; the easier levels deliberately blunder. The computer's reply is scheduled on a timeout so the human's mark paints first, and the turn is locked immediately so a double tap cannot play twice.
 - Minesweeper places mines only after the first tap (never under the tapped cell or its neighbours), so the opening move is always safe. Long-press (touch) and right-click both toggle a flag; Flag mode is the tap-only path.
 - Battleships has two phases: place your whole fleet (tap a square, rotate, or Auto-place), then alternate shots with the enemy grid. The computer hides its fleet and returns fire on a short delay. The hub only awards the reward on a win: `grantReward` runs when a game reports `solved` or its `checkSolved` passes; a game that also sets `finished` on a loss (Minesweeper, 2048, Battleships) is not rewarded for losing.
+- Spider Solitaire and FreeCell reuse the shared card module (`games/cards.js`) for decks and card rendering instead of duplicating Solitaire's helpers. Both report a win only through `checkSolved` (eight runs cleared, or all four foundations at King); neither sets `finished` on a loss, so the hub never rewards an unfinished board.
 - Achievements (`achievements.js`) are pure predicates evaluated after each win; they are announced by toast and listed in the profile dialog. Add new badges to the `ACHIEVEMENTS` array.
 - Stats and the daily streak live in the local save. Cross-device sync and Supabase accounts are planned but not implemented; keep `store.js` as the single persistence seam.
 - Verify touch layout and pointer drag on a real phone; automated visual browser testing is not currently configured, though Playwright can drive the served app locally.

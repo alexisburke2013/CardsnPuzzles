@@ -6,9 +6,9 @@
  * Supports draw-one or draw-three, double-tap auto-move, an auto-complete sweep,
  * a move counter, and dead-end detection for the "no moves left" prompt.
  */
-const SUITS = ['♠', '♥', '♦', '♣'];
 import { HINT_COST, hintButton } from './hints.js';
 import { createRng } from '../rng.js';
+import { makeDeck, isRed, cardLabel } from './cards.js';
 
 export const metadata = {
   id: 'solitaire',
@@ -18,20 +18,6 @@ export const metadata = {
   art: 'cards',
   description: 'Build each suit from Ace to King. Drag a card or tap a card and its destination.'
 };
-
-function makeDeck(rng) {
-  const cards = SUITS.flatMap(suit => Array.from({ length: 13 }, (_, index) => ({ rank: index + 1, suit })));
-  return rng ? rng.shuffle(cards) : shuffle(cards);
-}
-
-function shuffle(items) {
-  const result = [...items];
-  for (let index = result.length - 1; index > 0; index--) {
-    const swap = Math.floor(Math.random() * (index + 1));
-    [result[index], result[swap]] = [result[swap], result[index]];
-  }
-  return result;
-}
 
 export function createState({ seed, draw = 1 } = {}) {
   const rng = seed !== undefined && seed !== null && seed !== '' ? createRng(seed) : null;
@@ -52,9 +38,6 @@ export function createState({ seed, draw = 1 } = {}) {
     finished: false
   };
 }
-
-function isRed(card) { return card.suit === '♥' || card.suit === '♦'; }
-function cardLabel(card) { return `${card.rank === 1 ? 'A' : card.rank === 11 ? 'J' : card.rank === 12 ? 'Q' : card.rank === 13 ? 'K' : card.rank}${card.suit}`; }
 
 function selectedCards(state) {
   if (!state.selected) return [];
