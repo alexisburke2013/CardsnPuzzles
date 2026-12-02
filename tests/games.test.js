@@ -1040,3 +1040,160 @@ test('Chess draws on insufficient material and the AI always returns a legal mov
   // Material is level at the start, so the engine scores it as even.
   assert.equal(game.evaluate({ board: fresh.board, turn: 'w', castling: fresh.castling, enPassant: null, halfmove: 0, fullmove: 1 }), 0);
 });
+
+test('Snake starts paused on a 20x20 board and seeded games rebuild the same food', () => {
+  const game = gameModules.snake;
+  const state = game.createState({ seed: 'snack', difficulty: 'medium' });
+  assert.equal(state.snake.length, 3, 'starts three long');
+  assert.equal(state.direction, 'right');
+  assert.equal(state.paused, true, 'a fresh game waits for Start');
+  assert.equal(state.running, false);
+  assert.equal(state.score, 0);
+  const occupied = new Set(state.snake.map(cell => cell.r * 20 + cell.c));
+  assert.ok(!occupied.has(state.food.r * 20 + state.food.c), 'food never spawns on the snake');
+  const again = game.createState({ seed: 'snack', difficulty: 'medium' });
+  assert.deepEqual(again.food, state.food, 'same seed rebuilds the same food');
+  assert.deepEqual(again.snake, state.snake, 'same seed rebuilds the same snake');
+  const other = game.createState({ seed: 'different', difficulty: 'medium' });
+  assert.notDeepEqual(other.food, state.food, 'a different seed usually deals different food');
+});
+
+test('Snake steps forward and a reversal is blocked, but a queued turn applies', () => {
+  const game = gameModules.snake;
+  const state = game.createState({ seed: 'move' });
+  assert.equal(game.step(state), false, 'a paused snake does not move');
+  state.running = true;
+  state.paused = false;
+  assert.equal(game.queueDirection(state, 'left'), false, 'reversing into itself is blocked');
+  assert.equal(game.queueDirection(state, 'up'), true, 'a turn is queued');
+  assert.equal(game.queueDirection(state, 'down'), false, 'a turn opposite the queued turn is blocked');
+  assert.equal(game.step(state), 'moved');
+  assert.deepEqual(state.snake[0], { r: 9, c: 10 }, 'the queued turn applies on the next step');
+  assert.equal(state.direction, 'up');
+  assert.equal(state.snake.length, 3, 'moving without eating keeps the length');
+  assert.equal(state.moves, 1);
+});
+
+test('Snake eats food, grows, scores, and seeded spawns stay deterministic', () => {
+  const game = gameModules.snake;
+  const run = () => {
+    const state = game.createState({ seed: 'eat' });
+    state.food = { r: 10, c: 11 };
+    state.running = true;
+    state.paused = false;
+    return state;
+  };
+  const first = run();
+  const second = run();
+  assert.equal(game.step(first), 'ate');
+  assert.equal(first.snake.length, 4, 'eating grows the snake');
+  assert.equal(first.score, 10, 'food is worth ten points');
+  assert.equal(first.foodsEaten, 1);
+  assert.equal(first.bestLength, 4);
+  assert.equal(first.bestScore, 10);
+  const occupied = new Set(first.snake.map(cell => cell.r * 20 + cell.c));
+  assert.ok(!occupied.has(first.food.r * 20 + first.food.c), 'the next food spawns on a free square');
+  game.step(second);
+  assert.deepEqual(second.food, first.food, 'the same seed deals the same next food');
+  assert.deepEqual(second.snake, first.snake, 'the same seed plays the same moves');
+});
+
+test('Snake dies on a wall and on its own body, and a game over is never rewarded', () => {
+  const game = gameModules.snake;
+  const wall = game.createState({ seed: 'wall' });
+  wall.snake = [{ r: 10, c: 19 }, { r: 10, c: 18 }, { r: 10, c: 17 }];
+  wall.direction = 'right';
+  wall.running = true;
+  wall.paused = false;
+  assert.equal(game.step(wall), 'died');
+  assert.equal(wall.finished, true);
+  assert.equal(wall.running, false);
+  assert.equal(game.checkSolved(wall), false, 'hitting a wall is a loss, not a win');
+  const self = game.createState({ seed: 'self' });
+  self.snake = [{ r: 5, c: 5 }, { r: 5, c: 4 }, { r: 6, c: 4 }, { r: 6, c: 5 }, { r: 6, c: 6 }];
+  self.direction = 'down';
+  self.running = true;
+  self.paused = false;
+  assert.equal(game.step(self), 'died', 'turning into its own body ends the run');
+  assert.equal(self.finished, true);
+  assert.equal(game.checkSolved(self), false);
+  // Moving into the cell the tail is leaving is legal.
+  const tail = game.createState({ seed: 'tail' });
+  tail.snake = [{ r: 5, c: 5 }, { r: 5, c: 4 }, { r: 6, c: 4 }, { r: 6, c: 5 }];
+  tail.direction = 'down';
+  tail.running = true;
+  tail.paused = false;
+  assert.equal(game.step(tail), 'moved', 'the tail vacates its cell on the same step');
+  assert.equal(tail.finished, false);
+});
+
+test('Snake speeds up with difficulty and with every food eaten', () => {
+  const game = gameModules.snake;
+  const easy = game.createState({ difficulty: 'easy' });
+  const medium = game.createState({ difficulty: 'medium' });
+  const hard = game.createState({ difficulty: 'hard' });
+  assert.ok(game.intervalMs(easy) > game.intervalMs(medium), 'easy starts slower than medium');
+  assert.ok(game.intervalMs(medium) > game.intervalMs(hard), 'medium starts slower than hard');
+  const fed = game.createState({ difficulty: 'hard' });
+  fed.foodsEaten = 10;
+  assert.ok(game.intervalMs(fed) < game.intervalMs(hard), 'eating speeds the snake up');
+  const stuffed = game.createState({ difficulty: 'hard' });
+  stuffed.foodsEaten = 100;
+  assert.equal(game.intervalMs(stuffed), 70, 'speed bottoms out at the 70 ms floor');
+});
+
+test('Snake wins at length 20 and the win — not the loss — reports solved', () => {
+  const game = gameModules.snake;
+  const state = game.createState({ seed: 'win' });
+  state.snake = Array.from({ length: 19 }, (_, index) => ({ r: 10, c: 18 - index }));
+  state.food = { r: 10, c: 19 };
+  state.direction = 'right';
+  state.running = true;
+  state.paused = false;
+  let completions = 0;
+  const helpers = { ...quietHelpers, complete() { completions++; } };
+  assert.equal(game.step(state, helpers), 'won');
+  assert.equal(state.snake.length, 20, 'the winning food makes length 20');
+  assert.equal(state.won, true);
+  assert.equal(completions, 1, 'the win calls complete once');
+  assert.equal(game.checkSolved(state), true, 'reaching length 20 reports solved');
+  state.rewarded = true;
+  assert.equal(game.checkSolved(state), false, 'a rewarded win does not report solved again');
+});
+
+test('Snake hint suggests a safe turn and costs credits through the hub', () => {
+  const game = gameModules.snake;
+  const state = game.createState({ seed: 'hint' });
+  // Headed right along the top wall: up would die, left would reverse.
+  state.snake = [{ r: 0, c: 10 }, { r: 0, c: 9 }, { r: 0, c: 8 }];
+  state.direction = 'right';
+  state.food = { r: 5, c: 15 };
+  const suggestion = game.bestMove(state);
+  assert.ok(['right', 'down'].includes(suggestion), 'the hint never suggests dying or reversing');
+  let spent = 0;
+  const helpers = { toast() {}, complete() {}, spendCredits: amount => { spent += amount; return true; } };
+  game.handleClick(fakeTarget('[data-game-hint]', {}), state, helpers);
+  assert.equal(spent, HINT_COST, 'the hint costs five credits');
+  assert.equal(state.hint, suggestion, 'the suggested turn is recorded');
+});
+
+test('Snake Start pauses and resumes, and the loop stops on demand', () => {
+  const game = gameModules.snake;
+  const state = game.createState({ seed: 'loop' });
+  const helpers = { ...quietHelpers, rerender() {} };
+  game.handleClick(fakeTarget('[data-snake-start]', {}), state, helpers);
+  assert.equal(state.running, true, 'Start begins the loop');
+  assert.equal(state.paused, false);
+  game.handleClick(fakeTarget('[data-snake-start]', {}), state, helpers);
+  assert.equal(state.running, false, 'Start again pauses');
+  assert.equal(state.paused, true);
+  game.handleClick(fakeTarget('[data-snake-start]', {}), state, helpers);
+  assert.equal(state.running, true, 'and a third tap resumes');
+  game.stopLoop();
+  const keyEvent = { key: ' ', preventDefault() {} };
+  game.handleKeyDown(keyEvent, state, helpers);
+  assert.equal(state.paused, true, 'Space pauses');
+  game.stopLoop();
+  assert.equal(game.render(state).board.includes('board-snake'), true, 'the board renders');
+  assert.match(game.render(state).aside, /Reach length 20/, 'the aside names the win target');
+});

@@ -49,7 +49,8 @@ const gameSchema = {
   battleship: { version: 1, validate: state => state.boards?.p1 && state.boards?.p2 && Array.isArray(state.boards.p1.ships), restore: state => ({ ...state, handoff: false, lastShot: null, hint: null }) },
   spider: { version: 1, validate: state => state.tableau?.length === 10 && state.stock?.length % 10 === 0, restore: state => ({ ...state, selected: null, drag: null, hint: null }) },
   freecell: { version: 1, validate: state => state.tableau?.length === 8 && state.freeCells?.length === 4 && state.foundations?.length === 4, restore: state => ({ ...state, selected: null, drag: null, hint: null }) },
-  chess: { version: 1, validate: state => Array.isArray(state.board) && state.board.length === 64 && (state.turn === 'w' || state.turn === 'b'), restore: state => ({ ...state, selected: null, legalMoves: [], hint: null, promotion: null }) }
+  chess: { version: 1, validate: state => Array.isArray(state.board) && state.board.length === 64 && (state.turn === 'w' || state.turn === 'b'), restore: state => ({ ...state, selected: null, legalMoves: [], hint: null, promotion: null }) },
+  snake: { version: 1, validate: state => Array.isArray(state.snake) && state.snake.length >= 3 && state.snake.every(cell => Number.isInteger(cell.r) && Number.isInteger(cell.c)) && state.food && Number.isInteger(state.food.r) && Number.isInteger(state.food.c), restore: state => ({ ...state, running: false, paused: true, queue: [], swipe: null, hint: null }) }
 };
 
 let data = loadData();
@@ -590,6 +591,16 @@ document.addEventListener('change', event => {
     resetGameHistory();
     showToast(`${chessDifficulty.value[0].toUpperCase()}${chessDifficulty.value.slice(1)} opponent ready.`);
   }
+  const snakeDifficulty = event.target.closest('[data-snake-difficulty]');
+  if (snakeDifficulty && activeGame?.id === 'snake') {
+    const hasProgress = activeGame.state.moves > 0 && !activeGame.state.finished;
+    if (hasProgress && !confirm('Changing difficulty starts a new Snake game. Continue?')) { renderActiveGame(); return; }
+    gameModules.snake.stopLoop?.();
+    activeGame.state = newGameState('snake', { difficulty: snakeDifficulty.value });
+    renderActiveGame();
+    resetGameHistory();
+    showToast(`${snakeDifficulty.value[0].toUpperCase()}${snakeDifficulty.value.slice(1)} Snake ready.`);
+  }
 });
 
 const gameBoard = document.querySelector('#gameBoard');
@@ -622,8 +633,13 @@ document.querySelector('#newGameButton').addEventListener('click', () => {
     : id === 'battleship' ? { mode: activeGame.state.mode, difficulty: activeGame.state.difficulty }
     : id === 'spider' ? { difficulty: activeGame.state.difficulty }
     : id === 'chess' ? { mode: activeGame.state.mode, difficulty: activeGame.state.difficulty }
+    : id === 'snake' ? { difficulty: activeGame.state.difficulty }
     : {};
-  if (id && confirm('Start a fresh game? Your current board will be replaced.')) openGame(id, true, options);
+  if (id && confirm('Start a fresh game? Your current board will be replaced.')) {
+    // Snake owns a real-time loop on the old state; stop it before the board is replaced.
+    gameModules[id]?.stopLoop?.();
+    openGame(id, true, options);
+  }
 });
 document.querySelector('#dailyButton').addEventListener('click', () => {
   openGame('sudoku', true, { difficulty: 'medium', seed: dailySeed('sudoku'), daily: true });

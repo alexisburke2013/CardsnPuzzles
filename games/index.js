@@ -16,9 +16,10 @@ import battleship from './battleship.js';
 import spider from './spider.js';
 import freecell from './freecell.js';
 import chess from './chess.js';
+import snake from './snake.js';
 
 export const gameModules = Object.fromEntries(
-  [solitaire, sudoku, mahjong, wordsearch, crossword, g2048, memory, tictactoe, minesweeper, battleship, spider, freecell, chess].map(game => [game.metadata.id, game])
+  [solitaire, sudoku, mahjong, wordsearch, crossword, g2048, memory, tictactoe, minesweeper, battleship, spider, freecell, chess, snake].map(game => [game.metadata.id, game])
 );
 
 export const comingSoonGames = [];

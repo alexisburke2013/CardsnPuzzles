@@ -249,6 +249,7 @@ clean module contract; above-average accessibility intent (aria labels, focus re
 - [x] Memory / Concentration — card-flip matching.
 - [x] Spider Solitaire + FreeCell — reuse the Solitaire engine and card rendering.
 - [x] Chess — full legal chess (castling, en passant, promotion, checkmate/stalemate/draws) with Easy/Medium/Hard computer opponents and two-player hotseat. Not on the original roadmap list; added after the shelf was complete.
+- [x] Snake — classic 20×20 snake with arrow keys, on-screen pad, and board swipe; seeded food, Easy/Medium/Hard speeds, pause/resume, and a length-20 win target with keep-playing. A score game: the win reward fires only on reaching the target, never on a game over, and ticks are not undoable. Not on the original roadmap list; added after the shelf was complete.
 
 ---
 
