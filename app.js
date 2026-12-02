@@ -50,7 +50,8 @@ const gameSchema = {
   spider: { version: 1, validate: state => state.tableau?.length === 10 && state.stock?.length % 10 === 0, restore: state => ({ ...state, selected: null, drag: null, hint: null }) },
   freecell: { version: 1, validate: state => state.tableau?.length === 8 && state.freeCells?.length === 4 && state.foundations?.length === 4, restore: state => ({ ...state, selected: null, drag: null, hint: null }) },
   chess: { version: 1, validate: state => Array.isArray(state.board) && state.board.length === 64 && (state.turn === 'w' || state.turn === 'b'), restore: state => ({ ...state, selected: null, legalMoves: [], hint: null, promotion: null }) },
-  snake: { version: 1, validate: state => Array.isArray(state.snake) && state.snake.length >= 3 && state.snake.every(cell => Number.isInteger(cell.r) && Number.isInteger(cell.c)) && state.food && Number.isInteger(state.food.r) && Number.isInteger(state.food.c), restore: state => ({ ...state, running: false, paused: true, queue: [], swipe: null, hint: null }) }
+  snake: { version: 1, validate: state => Array.isArray(state.snake) && state.snake.length >= 3 && state.snake.every(cell => Number.isInteger(cell.r) && Number.isInteger(cell.c)) && state.food && Number.isInteger(state.food.r) && Number.isInteger(state.food.c), restore: state => ({ ...state, running: false, paused: true, queue: [], swipe: null, hint: null }) },
+  checkers: { version: 1, validate: state => Array.isArray(state.board) && state.board.length === 64 && (state.turn === 'r' || state.turn === 'b'), restore: state => ({ ...state, selected: null, legalMoves: [], hint: null }) }
 };
 
 let data = loadData();
@@ -600,6 +601,26 @@ document.addEventListener('change', event => {
     renderActiveGame();
     resetGameHistory();
     showToast(`${snakeDifficulty.value[0].toUpperCase()}${snakeDifficulty.value.slice(1)} Snake ready.`);
+    return;
+  }
+  const checkersMode = event.target.closest('[data-checkers-mode]');
+  if (checkersMode && activeGame?.id === 'checkers') {
+    const hasProgress = activeGame.state.moves > 0;
+    if (hasProgress && !confirm('Changing the mode starts a new game of checkers. Continue?')) { renderActiveGame(); return; }
+    activeGame.state = newGameState('checkers', { mode: checkersMode.value, difficulty: activeGame.state.difficulty });
+    renderActiveGame();
+    resetGameHistory();
+    showToast(`${checkersMode.value === 'hotseat' ? 'Two players' : 'Computer'} checkers ready.`);
+    return;
+  }
+  const checkersDifficulty = event.target.closest('[data-checkers-difficulty]');
+  if (checkersDifficulty && activeGame?.id === 'checkers') {
+    const hasProgress = activeGame.state.moves > 0 && !activeGame.state.finished;
+    if (hasProgress && !confirm('Changing the opponent starts a new game of checkers. Continue?')) { renderActiveGame(); return; }
+    activeGame.state = newGameState('checkers', { mode: activeGame.state.mode, difficulty: checkersDifficulty.value });
+    renderActiveGame();
+    resetGameHistory();
+    showToast(`${checkersDifficulty.value[0].toUpperCase()}${checkersDifficulty.value.slice(1)} opponent ready.`);
   }
 });
 
@@ -634,6 +655,7 @@ document.querySelector('#newGameButton').addEventListener('click', () => {
     : id === 'spider' ? { difficulty: activeGame.state.difficulty }
     : id === 'chess' ? { mode: activeGame.state.mode, difficulty: activeGame.state.difficulty }
     : id === 'snake' ? { difficulty: activeGame.state.difficulty }
+    : id === 'checkers' ? { mode: activeGame.state.mode, difficulty: activeGame.state.difficulty }
     : {};
   if (id && confirm('Start a fresh game? Your current board will be replaced.')) {
     // Snake owns a real-time loop on the old state; stop it before the board is replaced.

@@ -18,6 +18,7 @@ Playfield is a browser-first home for short card and puzzle games. The shared hu
 - FreeCell: eight columns, four free cells, and four foundations; build down in alternating colours and send every suit home from Ace to King.
 - Chess: full legal chess — castling, en passant, promotion, check, checkmate, stalemate and draws — against the computer (Easy/Medium/Hard) or pass-and-play two-player hotseat; tap a piece to see its legal moves.
 - Snake: a classic 20×20 snake with arrow keys, an on-screen pad, or board swipe; eat food to grow and speed up, reach length 20 to win, and avoid walls and your own tail. Easy/Medium/Hard speeds, pause and resume, and a hint that suggests a safe turn.
+- Checkers: classic English draughts — captures are mandatory, jumps keep going while the same piece can capture again, and reaching the far rank crowns a king. Play against the computer (Easy/Medium/Hard) or pass-and-play two-player hotseat; you are Red and always move first.
 
 New profiles start with 15 credits. Completing a game awards 25 credits and 50 XP; a hint in any game costs 5 credits from the same wallet. Credits earned per day are capped so the wallet cannot be farmed without limit, while XP stays uncapped so levels keep moving. Levels unlock player titles and four equippable Solitaire card backs.
 

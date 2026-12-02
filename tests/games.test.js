@@ -1197,3 +1197,210 @@ test('Snake Start pauses and resumes, and the loop stops on demand', () => {
   assert.equal(game.render(state).board.includes('board-snake'), true, 'the board renders');
   assert.match(game.render(state).aside, /Reach length 20/, 'the aside names the win target');
 });
+
+test('Checkers starts with twelve pieces a side and seven legal moves for Red', () => {
+  const game = gameModules.checkers;
+  const state = game.createState();
+  assert.equal(game.countPieces(state.board, 'r'), 12, 'twelve red men');
+  assert.equal(game.countPieces(state.board, 'b'), 12, 'twelve black men');
+  assert.equal(state.turn, 'r', 'Red moves first');
+  assert.equal(state.mode, 'ai');
+  assert.equal(game.legalMoves(state.board, 'r').length, 7, 'four front-row men, seven steps');
+  assert.equal(game.legalMovesFrom(state.board, 'r', 40).length, 1, 'the edge man has one step');
+  assert.equal(game.legalMovesFrom(state.board, 'r', 42).length, 2, 'an inner man has two steps');
+  assert.equal(game.checkSolved(state), false);
+  assert.match(game.render(state, { credits: 15 }).board, /checkers-board/);
+  assert.match(game.render(state, {}).aside, /mandatory/, 'the aside names the capture rule');
+});
+
+test('Checkers captures by jumping and captures are mandatory', () => {
+  const game = gameModules.checkers;
+  const bare = () => {
+    const state = game.createState({ mode: 'hotseat' });
+    state.board = Array.from({ length: 64 }, () => null);
+    state.board[60] = { type: 'man', color: 'r' };
+    state.board[4] = { type: 'man', color: 'b' };
+    state.turn = 'r';
+    return state;
+  };
+  // Red man on (4,3) jumps the black man on (3,4) to (2,5).
+  const state = bare();
+  state.board[35] = { type: 'man', color: 'r' };
+  state.board[28] = { type: 'man', color: 'b' };
+  const jumps = game.legalMovesFrom(state.board, 'r', 35);
+  assert.equal(jumps.length, 1, 'one capture from the jumping piece');
+  assert.deepEqual(jumps[0].captured, [28], 'the jumped square is recorded');
+  assert.equal(jumps[0].to, 21, 'the piece lands two squares away');
+  // A quiet step elsewhere is illegal while a capture exists.
+  state.board[40] = { type: 'man', color: 'r' };
+  assert.equal(game.legalMoves(state.board, 'r').length, 1, 'only the capture is legal');
+  assert.equal(game.legalMovesFrom(state.board, 'r', 40).length, 0, 'the other piece cannot step');
+  const result = game.handleClick(fakeTarget('[data-checkers]', { checkers: '35' }), state, quietHelpers);
+  assert.equal(state.selected, 35, 'the jumping piece can be selected');
+  const done = game.handleClick(fakeTarget('[data-checkers]', { checkers: '21' }), state, quietHelpers);
+  assert.equal(done.undoable, true, 'a capture is undoable');
+  assert.equal(state.board[21]?.color, 'r', 'the red man lands on (2,5)');
+  assert.equal(state.board[28], null, 'the jumped piece is gone');
+  assert.deepEqual(state.captured.r, ['man']);
+  assert.equal(state.turn, 'b');
+});
+
+test('Checkers multi-jumps in one move and crowns mid-jump', () => {
+  const game = gameModules.checkers;
+  const state = game.createState({ mode: 'hotseat' });
+  state.board = Array.from({ length: 64 }, () => null);
+  state.board[60] = { type: 'man', color: 'r' };
+  state.board[4] = { type: 'man', color: 'b' };
+  state.board[40] = { type: 'man', color: 'r' };
+  state.board[33] = { type: 'man', color: 'b' };
+  state.board[19] = { type: 'man', color: 'b' };
+  state.turn = 'r';
+  // Red on (5,0) jumps (4,1) to (3,2), then jumps (2,3) to (1,4).
+  const jumps = game.legalMovesFrom(state.board, 'r', 40);
+  assert.equal(jumps.length, 1, 'the two jumps are one move');
+  assert.deepEqual(jumps[0].path, [40, 26, 12], 'the path covers both landings');
+  assert.deepEqual(jumps[0].captured, [33, 19], 'both jumped pieces are recorded');
+  game.handleClick(fakeTarget('[data-checkers]', { checkers: '40' }), state, quietHelpers);
+  game.handleClick(fakeTarget('[data-checkers]', { checkers: '12' }), state, quietHelpers);
+  assert.equal(state.board[12]?.color, 'r', 'the piece ends on (1,4)');
+  assert.equal(state.board[33], null, 'the first jumped piece is gone');
+  assert.equal(state.board[19], null, 'the second jumped piece is gone');
+  assert.deepEqual(state.captured.r, ['man', 'man']);
+  // A man crowned mid-jump stops there: red on (2,1) jumps (1,2) to (0,3).
+  const crown = game.createState({ mode: 'hotseat' });
+  crown.board = Array.from({ length: 64 }, () => null);
+  crown.board[60] = { type: 'man', color: 'r' };
+  crown.board[4] = { type: 'man', color: 'b' };
+  crown.board[17] = { type: 'man', color: 'r' };
+  crown.board[10] = { type: 'man', color: 'b' };
+  crown.turn = 'r';
+  const crownJumps = game.legalMovesFrom(crown.board, 'r', 17);
+  assert.equal(crownJumps.length, 1);
+  assert.equal(crownJumps[0].crowned, true, 'reaching the far rank crowns the man');
+  assert.deepEqual(crownJumps[0].path, [17, 3], 'the jump stops on the king row');
+});
+
+test('Checkers crowns a man on the far rank and kings move backwards', () => {
+  const game = gameModules.checkers;
+  const state = game.createState({ mode: 'hotseat' });
+  state.board = Array.from({ length: 64 }, () => null);
+  state.board[60] = { type: 'man', color: 'r' };
+  state.board[4] = { type: 'man', color: 'b' };
+  state.board[10] = { type: 'man', color: 'r' };
+  state.turn = 'r';
+  game.handleClick(fakeTarget('[data-checkers]', { checkers: '10' }), state, quietHelpers);
+  game.handleClick(fakeTarget('[data-checkers]', { checkers: '1' }), state, quietHelpers);
+  assert.equal(state.board[1]?.type, 'king', 'the man is crowned on (0,1)');
+  // A king steps backwards as well as forwards.
+  state.turn = 'r';
+  const kingMoves = game.legalMovesFrom(state.board, 'r', 1);
+  assert.ok(kingMoves.some(move => move.to === 10), 'a king can step back');
+  assert.ok(kingMoves.some(move => move.to === 8), 'a king can step forward');
+  // A man cannot step backwards.
+  const manState = game.createState({ mode: 'hotseat' });
+  manState.board = Array.from({ length: 64 }, () => null);
+  manState.board[60] = { type: 'man', color: 'r' };
+  manState.board[4] = { type: 'man', color: 'b' };
+  manState.board[35] = { type: 'man', color: 'r' };
+  manState.turn = 'r';
+  assert.equal(game.legalMovesFrom(manState.board, 'r', 35).length, 2, 'a man steps forward only');
+  assert.ok(!game.legalMovesFrom(manState.board, 'r', 35).some(move => move.to > 35), 'no backwards step');
+});
+
+test('Checkers wins by taking the last piece and by leaving no legal move', () => {
+  const game = gameModules.checkers;
+  // Taking the last black piece wins for Red.
+  const state = game.createState({ mode: 'hotseat' });
+  state.board = Array.from({ length: 64 }, () => null);
+  state.board[60] = { type: 'man', color: 'r' };
+  state.board[35] = { type: 'man', color: 'r' };
+  state.board[28] = { type: 'man', color: 'b' };
+  state.turn = 'r';
+  game.handleClick(fakeTarget('[data-checkers]', { checkers: '35' }), state, quietHelpers);
+  const result = game.handleClick(fakeTarget('[data-checkers]', { checkers: '21' }), state, quietHelpers);
+  assert.equal(state.finished, true);
+  assert.equal(state.result, 'win');
+  assert.equal(state.winner, 'r');
+  assert.equal(result.solved, true, 'a hotseat win reports solved for the hub reward');
+  assert.equal(game.checkSolved(state), true);
+  state.rewarded = true;
+  assert.equal(game.checkSolved(state), false, 'a rewarded win does not re-award');
+  // A computer win in AI mode must not reward.
+  const ai = game.createState({ mode: 'ai' });
+  ai.board = state.board;
+  ai.turn = state.turn;
+  ai.finished = true;
+  ai.result = 'win';
+  ai.winner = 'b';
+  assert.equal(game.checkSolved(ai), false, 'a loss to the computer is never rewarded');
+  // A lone black man on the back rank has no move, so Red wins by blocking.
+  const blocked = game.createState({ mode: 'hotseat' });
+  blocked.board = Array.from({ length: 64 }, () => null);
+  blocked.board[18] = { type: 'king', color: 'r' };
+  blocked.board[56] = { type: 'man', color: 'b' };
+  blocked.turn = 'r';
+  game.handleClick(fakeTarget('[data-checkers]', { checkers: '18' }), blocked, quietHelpers);
+  game.handleClick(fakeTarget('[data-checkers]', { checkers: '9' }), blocked, quietHelpers);
+  assert.equal(blocked.finished, true);
+  assert.equal(blocked.result, 'blocked');
+  assert.equal(blocked.winner, 'r', 'Black has no legal move');
+  assert.equal(game.checkSolved(blocked), true, 'a win by blocking also reports solved');
+});
+
+test('Checkers draws after forty quiet moves and never rewards a draw', () => {
+  const game = gameModules.checkers;
+  const state = game.createState({ mode: 'hotseat' });
+  state.board = Array.from({ length: 64 }, () => null);
+  state.board[18] = { type: 'king', color: 'r' };
+  state.board[45] = { type: 'king', color: 'b' };
+  state.turn = 'r';
+  state.quietMoves = 79;
+  game.handleClick(fakeTarget('[data-checkers]', { checkers: '18' }), state, quietHelpers);
+  game.handleClick(fakeTarget('[data-checkers]', { checkers: '9' }), state, quietHelpers);
+  assert.equal(state.quietMoves, 80, 'the quiet count reaches the limit');
+  assert.equal(state.finished, true);
+  assert.equal(state.result, 'draw');
+  assert.equal(state.winner, 'draw');
+  assert.equal(game.checkSolved(state), false, 'a draw never rewards');
+});
+
+test('Checkers computer returns a legal move at every difficulty and the hint prefers a capture', () => {
+  const game = gameModules.checkers;
+  for (const difficulty of ['easy', 'medium', 'hard']) {
+    const state = game.createState({ difficulty });
+    state.turn = 'b';
+    const move = game.computerMove(state, createRng(`checkers-${difficulty}`));
+    assert.ok(move, `${difficulty} finds a move`);
+    assert.ok(game.legalMoves(state.board, 'b').some(candidate => candidate.from === move.from && candidate.to === move.to), `${difficulty} move is legal`);
+  }
+  // With a capture on the board, the hint picks it.
+  const state = game.createState();
+  state.board = Array.from({ length: 64 }, () => null);
+  state.board[60] = { type: 'man', color: 'r' };
+  state.board[4] = { type: 'man', color: 'b' };
+  state.board[35] = { type: 'man', color: 'r' };
+  state.board[28] = { type: 'man', color: 'b' };
+  state.turn = 'r';
+  const suggestion = game.bestMove(state, createRng('hint'));
+  assert.equal(suggestion.captured.length, 1, 'the hint prefers the capture');
+  assert.equal(suggestion.to, 21);
+  let spent = 0;
+  const helpers = { toast() {}, complete() {}, spendCredits: amount => { spent += amount; return true; } };
+  game.handleClick(fakeTarget('[data-game-hint]', {}), state, helpers);
+  assert.equal(spent, HINT_COST, 'the hint costs five credits');
+  assert.deepEqual(state.hint.path, [35, 21], 'the suggested jump is recorded');
+});
+
+test('Checkers keyboard moves the cursor and selects a piece', () => {
+  const game = gameModules.checkers;
+  const state = game.createState({ mode: 'hotseat' });
+  const helpers = { ...quietHelpers, rerender() {} };
+  game.handleKeyDown({ key: 'ArrowLeft', preventDefault() {} }, state, helpers);
+  assert.equal(state.cursor, 41, 'the cursor moves left');
+  game.handleKeyDown({ key: 'Enter', preventDefault() {} }, state, helpers);
+  assert.equal(state.selected, null, 'an empty square cannot be selected');
+  state.cursor = 42;
+  game.handleKeyDown({ key: 'Enter', preventDefault() {} }, state, helpers);
+  assert.equal(state.selected, 42, 'Enter selects the piece under the cursor');
+  assert.equal(state.legalMoves.length, 2, 'its legal moves are shown');
+});
