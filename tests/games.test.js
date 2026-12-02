@@ -625,6 +625,193 @@ test('Battleships hotseat hides fleets and passes the turn, and the AI never los
   assert.ok(html.includes('bs-board'), 'battle renders both grids');
 });
 
+test('Spider Solitaire deals two decks and rebuilds the same seeded deal', () => {
+  const game = gameModules.spider;
+  const state = game.createState({ seed: 'spider-deal' });
+  assert.equal(state.tableau.flat().length + state.stock.length, 104, 'two decks, 104 cards');
+  assert.deepEqual(state.tableau.map(pile => pile.length), [6, 6, 6, 6, 5, 5, 5, 5, 5, 5]);
+  assert.equal(state.stock.length, 50, 'five rows of ten left to deal');
+  assert.equal(state.tableau.flat().filter(card => card.faceDown).length, 44, 'only the top card of each column is face-up');
+  assert.equal(state.completedRuns, 0);
+  const again = game.createState({ seed: 'spider-deal' });
+  assert.deepEqual(again.tableau, state.tableau, 'same seed rebuilds the same deal');
+  assert.deepEqual(again.stock, state.stock);
+  const other = game.createState({ seed: 'spider-other' });
+  assert.notDeepEqual(other.tableau, state.tableau, 'a different seed deals differently');
+  // Two-suit deals use only spades and hearts, still 104 cards.
+  const twoSuit = game.createState({ seed: 'spider-deal', difficulty: '2-suit' });
+  assert.equal(twoSuit.tableau.flat().length + twoSuit.stock.length, 104);
+  assert.deepEqual([...new Set(twoSuit.tableau.flat().map(card => card.suit))].sort(), ['♠', '♥']);
+});
+
+test('Spider Solitaire moves same-suit runs and rejects mixed-suit runs', () => {
+  const game = gameModules.spider;
+  const state = game.createState({ seed: 'spider-move' });
+  state.stock = [];
+  state.tableau = [
+    [{ rank: 5, suit: '♠', faceDown: false }, { rank: 4, suit: '♠', faceDown: false }],
+    [{ rank: 6, suit: '♥', faceDown: false }],
+    [], [], [], [], [], [], [], []
+  ];
+  game.handleClick(fakeTarget('[data-spider-card]', { spiderPile: '0', spiderIndex: '0' }), state, quietHelpers);
+  const result = game.handleClick(fakeTarget('[data-spider-card]', { spiderPile: '1', spiderIndex: '0' }), state, quietHelpers);
+  assert.equal(result.undoable, true, 'a legal run move is undoable');
+  assert.deepEqual(state.tableau[1].map(card => card.rank), [6, 5, 4]);
+  assert.equal(state.tableau[0].length, 0);
+  assert.equal(state.moves, 1);
+  // A mixed-suit sequence is not a movable run.
+  state.tableau = [
+    [{ rank: 5, suit: '♠', faceDown: false }, { rank: 4, suit: '♥', faceDown: false }],
+    [{ rank: 6, suit: '♣', faceDown: false }],
+    [], [], [], [], [], [], [], []
+  ];
+  game.handleClick(fakeTarget('[data-spider-card]', { spiderPile: '0', spiderIndex: '0' }), state, quietHelpers);
+  assert.equal(state.selected, null, 'a mixed-suit sequence cannot be selected');
+  // A run cannot land on a card one rank too low.
+  state.tableau = [
+    [{ rank: 5, suit: '♠', faceDown: false }, { rank: 4, suit: '♠', faceDown: false }],
+    [{ rank: 4, suit: '♥', faceDown: false }],
+    [], [], [], [], [], [], [], []
+  ];
+  game.handleClick(fakeTarget('[data-spider-card]', { spiderPile: '0', spiderIndex: '0' }), state, quietHelpers);
+  game.handleClick(fakeTarget('[data-spider-card]', { spiderPile: '1', spiderIndex: '0' }), state, quietHelpers);
+  assert.equal(state.tableau[0].length, 2, 'the rejected run stays put');
+  assert.equal(state.selected, null);
+});
+
+test('Spider Solitaire removes a complete run and wins on the eighth', () => {
+  const game = gameModules.spider;
+  const run = Array.from({ length: 13 }, (_, index) => ({ rank: 13 - index, suit: '♠', faceDown: false }));
+  const state = game.createState({ seed: 'spider-run' });
+  state.stock = [];
+  state.tableau = [run, [], [], [], [], [], [], [], [], []];
+  assert.equal(game.removeCompletedRuns(state), 1, 'a King-to-Ace run in one suit leaves the table');
+  assert.equal(state.tableau[0].length, 0);
+  assert.equal(state.completedRuns, 1);
+  assert.equal(game.checkSolved(state), false, 'one run is not a win');
+  // The eighth run is removed by moving the final Ace onto Queen-to-King.
+  const almost = Array.from({ length: 12 }, (_, index) => ({ rank: 13 - index, suit: '♠', faceDown: false }));
+  state.tableau = [almost, [{ rank: 1, suit: '♠', faceDown: false }], [], [], [], [], [], [], [], []];
+  state.completedRuns = 7;
+  let completions = 0;
+  const helpers = { ...quietHelpers, complete() { completions++; } };
+  game.handleClick(fakeTarget('[data-spider-card]', { spiderPile: '1', spiderIndex: '0' }), state, helpers);
+  const result = game.handleClick(fakeTarget('[data-spider-card]', { spiderPile: '0', spiderIndex: '0' }), state, helpers);
+  assert.equal(state.completedRuns, 8);
+  assert.equal(state.tableau[0].length, 0);
+  assert.equal(state.finished, true);
+  assert.equal(result.solved, true, 'the winning move reports solved for the hub reward');
+  assert.equal(completions, 1);
+  assert.equal(game.checkSolved(state), true);
+  state.rewarded = true;
+  assert.equal(game.checkSolved(state), false, 'a rewarded win does not re-award');
+});
+
+test('Spider Solitaire deals only when every column is filled', () => {
+  const game = gameModules.spider;
+  const state = game.createState({ seed: 'spider-deal-row' });
+  const stockBefore = state.stock.length;
+  state.tableau[0] = [];
+  assert.equal(game.dealRow(state), false, 'an empty column blocks the deal');
+  assert.equal(state.stock.length, stockBefore);
+  state.tableau[0] = [{ rank: 9, suit: '♠', faceDown: false }];
+  assert.equal(game.dealRow(state), true);
+  assert.equal(state.stock.length, stockBefore - 10, 'one card lands on every column');
+  assert.ok(state.tableau.every(pile => !pile.at(-1).faceDown), 'dealt cards are face-up');
+  assert.equal(game.hasMovesLeft(state), true, 'a fresh deal still has moves');
+  assert.equal(game.checkSolved(game.createState({ seed: 'spider-deal-row' })), false, 'a fresh deal is not solved');
+});
+
+test('FreeCell deals 52 cards and rebuilds the same seeded deal', () => {
+  const game = gameModules.freecell;
+  const state = game.createState({ seed: 'freecell-deal' });
+  assert.equal(state.tableau.flat().length, 52);
+  assert.deepEqual(state.tableau.map(pile => pile.length), [7, 7, 7, 7, 6, 6, 6, 6]);
+  assert.ok(state.tableau.flat().every(card => !card.faceDown), 'every card is face-up');
+  assert.deepEqual(state.freeCells, [null, null, null, null]);
+  assert.deepEqual(state.foundations, [[], [], [], []]);
+  const again = game.createState({ seed: 'freecell-deal' });
+  assert.deepEqual(again.tableau, state.tableau, 'same seed rebuilds the same deal');
+  const other = game.createState({ seed: 'freecell-other' });
+  assert.notDeepEqual(other.tableau, state.tableau);
+});
+
+test('FreeCell builds down in alternating colours and parks cards in free cells', () => {
+  const game = gameModules.freecell;
+  const state = game.createState({ seed: 'freecell-move' });
+  state.tableau = [
+    [{ rank: 5, suit: '♠', faceDown: false }],
+    [{ rank: 6, suit: '♥', faceDown: false }],
+    [], [], [], [], [], []
+  ];
+  game.handleClick(fakeTarget('[data-fc-card]', { fcPile: '0', fcIndex: '0' }), state, quietHelpers);
+  const result = game.handleClick(fakeTarget('[data-fc-card]', { fcPile: '1', fcIndex: '0' }), state, quietHelpers);
+  assert.equal(result.undoable, true, 'a legal move is undoable');
+  assert.deepEqual(state.tableau[1].map(card => card.rank), [6, 5]);
+  // Same colour is illegal, even when the rank fits.
+  state.tableau = [
+    [{ rank: 5, suit: '♠', faceDown: false }],
+    [{ rank: 6, suit: '♣', faceDown: false }],
+    [], [], [], [], [], []
+  ];
+  game.handleClick(fakeTarget('[data-fc-card]', { fcPile: '0', fcIndex: '0' }), state, quietHelpers);
+  game.handleClick(fakeTarget('[data-fc-card]', { fcPile: '1', fcIndex: '0' }), state, quietHelpers);
+  assert.equal(state.tableau[0].length, 1, 'the same-colour move is rejected');
+  // A free cell holds one card.
+  game.handleClick(fakeTarget('[data-fc-card]', { fcPile: '0', fcIndex: '0' }), state, quietHelpers);
+  const parked = game.handleClick(fakeTarget('[data-fc-free]', { fcFree: '0' }), state, quietHelpers);
+  assert.equal(parked.undoable, true);
+  assert.equal(state.freeCells[0].rank, 5);
+  assert.equal(state.tableau[0].length, 0);
+});
+
+test('FreeCell limits run length by free cells and empty columns', () => {
+  const game = gameModules.freecell;
+  const state = game.createState({ seed: 'freecell-limit' });
+  state.freeCells = [
+    { rank: 2, suit: '♠', faceDown: false }, { rank: 3, suit: '♥', faceDown: false },
+    { rank: 4, suit: '♦', faceDown: false }, { rank: 5, suit: '♣', faceDown: false }
+  ];
+  state.tableau = [
+    [{ rank: 6, suit: '♥', faceDown: false }, { rank: 5, suit: '♠', faceDown: false }],
+    [{ rank: 7, suit: '♣', faceDown: false }],
+    [{ rank: 6, suit: '♦', faceDown: false }], [{ rank: 9, suit: '♣', faceDown: false }],
+    [{ rank: 9, suit: '♥', faceDown: false }], [{ rank: 9, suit: '♠', faceDown: false }],
+    [{ rank: 9, suit: '♦', faceDown: false }], [{ rank: 9, suit: '♣', faceDown: false }]
+  ];
+  const run = state.tableau[0];
+  assert.equal(game.maxMovable(state, 1), 1, 'no free cells and no empty columns means one card at a time');
+  assert.equal(game.canMoveToTableau(run, 1, state), false, 'a two-card run cannot move');
+  assert.equal(game.canMoveToTableau(run.slice(1), 2, state), true, 'a single card can still move');
+  state.freeCells[0] = null;
+  assert.equal(game.maxMovable(state, 1), 2, 'one free cell doubles the limit');
+  assert.equal(game.canMoveToTableau(run, 1, state), true);
+});
+
+test('FreeCell wins when every foundation reaches King and reports solved once', () => {
+  const game = gameModules.freecell;
+  const suits = ['♠', '♥', '♦', '♣'];
+  const state = game.createState({ seed: 'freecell-win' });
+  state.foundations = suits.map(suit => Array.from({ length: 12 }, (_, index) => ({ rank: index + 1, suit, faceDown: false })));
+  state.tableau = suits.map(suit => [{ rank: 13, suit, faceDown: false }]).concat([[], [], [], []]);
+  let completions = 0;
+  const helpers = { ...quietHelpers, complete() { completions++; } };
+  suits.forEach((_, pile) => {
+    game.handleClick(fakeTarget('[data-fc-card]', { fcPile: String(pile), fcIndex: '0' }), state, helpers);
+    const result = game.handleClick(fakeTarget('[data-fc-foundation]', { fcFoundation: String(pile) }), state, helpers);
+    if (pile === 3) assert.equal(result.solved, true, 'the last King reports solved for the hub reward');
+  });
+  assert.equal(state.finished, true);
+  assert.equal(completions, 1);
+  assert.equal(state.foundations.every(pile => pile.length === 13), true);
+  assert.equal(game.checkSolved(state), true);
+  state.rewarded = true;
+  assert.equal(game.checkSolved(state), false, 'a rewarded win does not re-award');
+  // An unfinished board is never solved, so the hub cannot reward a loss.
+  const fresh = game.createState({ seed: 'freecell-win' });
+  assert.equal(game.checkSolved(fresh), false);
+});
+
 test('Battleships AI chases a hit and clears its queue after a sink', () => {
   const game = gameModules.battleship;
   const state = game.createState({ mode: 'ai', difficulty: 'hard', seed: 'hunt' });

@@ -14,6 +14,8 @@ Playfield is a browser-first home for short card and puzzle games. The shared hu
 - Tic Tac Toe: you are X and move first against a computer with Easy, Medium, and Impossible (perfect minimax) opponents; a hint suggests the strongest square.
 - Minesweeper: first-tap-safe minefields in Easy/Medium/Hard sizes, with flood reveal, a Flag mode, and long-press or right-click to flag.
 - Battleships: place a fleet, then take turns firing at the enemy grid; play against the computer (Easy/Medium/Hard) or pass-and-play two-player hotseat.
+- Spider Solitaire: two decks, ten columns, one- or two-suit deals; build down in rank, move same-suit runs, and clear eight King-to-Ace runs.
+- FreeCell: eight columns, four free cells, and four foundations; build down in alternating colours and send every suit home from Ace to King.
 
 New profiles start with 15 credits. Completing a game awards 25 credits and 50 XP; a hint in any game costs 5 credits from the same wallet. Credits earned per day are capped so the wallet cannot be farmed without limit, while XP stays uncapped so levels keep moving. Levels unlock player titles and four equippable Solitaire card backs.
 

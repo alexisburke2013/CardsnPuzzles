@@ -1,4 +1,4 @@
-const CACHE_NAME = 'playfield-shell-v8';
+const CACHE_NAME = 'playfield-shell-v9';
 const APP_FILES = [
   './', './index.html', './styles.css', './app.js', './wallet.js', './store.js', './rng.js',
   './history.js', './stats.js', './economy.js', './daily.js', './feedback.js', './achievements.js',
@@ -9,11 +9,11 @@ const APP_FILES = [
   './fonts/dm-mono-500-latin.woff2', './fonts/dm-mono-500-latin-ext.woff2',
   './fonts/playfair-display-500-latin.woff2', './fonts/playfair-display-500-latin-ext.woff2',
   './fonts/playfair-display-500-italic-latin.woff2', './fonts/playfair-display-500-italic-latin-ext.woff2',
-  './games/hints.js',
+  './games/hints.js', './games/cards.js',
   './games/index.js', './games/solitaire.js', './games/sudoku.js', './games/sudoku-generator.js',
   './games/mahjong.js', './games/wordsearch.js', './games/crossword.js', './games/crossword-data.js',
   './games/g2048.js', './games/memory.js', './games/tictactoe.js', './games/minesweeper.js',
-  './games/battleship.js'
+  './games/battleship.js', './games/spider.js', './games/freecell.js'
 ];
 
 self.addEventListener('install', event => {
